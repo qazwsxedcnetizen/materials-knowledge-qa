@@ -16,9 +16,19 @@ class Integration(unittest.TestCase):
         request.return_value = io.BytesIO(json.dumps(response).encode())
         text = answer(self.index,'T600 每箱几片？','mock')
         self.assertIn('每箱 4 片。', text)
+        self.assertNotIn('返回原文', text)
         self.assertIn('来源：业务手册.md / T600', text)
         data = json.loads(request.call_args.args[0].data)
         self.assertIn('防滑砖',data['messages'][1]['content'])
+
+    @patch('qa.urllib.request.urlopen')
+    def test_reject_changed_quantity(self, request):
+        response = {'choices':[{'message':{'content':'每箱 44 片。'}}]}
+        request.return_value = io.BytesIO(json.dumps(response).encode())
+        text = answer(self.index,'T600 每箱几片？','mock')
+        self.assertIn('原文核对', text)
+        self.assertIn('每箱 4 片', text)
+        self.assertNotIn('44 片', text)
 
     @patch('qa.urllib.request.urlopen', side_effect=TimeoutError)
     def test_unavailable(self, request):
