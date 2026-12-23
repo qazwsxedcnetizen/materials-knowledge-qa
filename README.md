@@ -2,6 +2,36 @@
 
 一个可离线复现的中文检索项目。模拟手册含 9 个章节，涵盖商品规格、收货、破损、退货、盘点与补货。默认返回命中段落原文、文件名和章节。可选本地模型基于首条证据生成简答。
 
+## 混合检索与 Excel 导入
+
+保留原有标准库模式。增强模式在 CPU 上加载 BGE-small-zh-v1.5，使用 FAISS 的 IndexFlatIP 对归一化向量做精确内积检索。BM25 和向量结果分别过滤型号与属性，再用 RRF 融合。两路同分优先词法顺序。向量模式首次运行需下载模型，离线运行可用 --encoder 指向缓存目录。
+
+~~~bash
+python -m pip install -r requirements-retrieval.txt
+python qa.py --mode hybrid --xlsx specs.xlsx "MLD5 每箱重量是多少？"
+python ablation.py --details ranks.json
+python ablation.py --threshold 0.62
+python -m unittest
+~~~
+
+[示例工作簿](specs.xlsx) 将 [Marazzi 2024 年 6 月目录](https://srv-lamp.marazzigroup.com/catalogo/upload/prodotti/documentibrand/Marazzi_Listino_Prezzi_Giugno_2024.pdf#page=52) 中 Gris Fleury20 的 5 条包装规格整理为中文列，可用 specs.py 重建。它是从公开资料转录的示例，不是厂家原始工作簿。可导入其他 .xlsx，各工作表首行须含唯一的“型号”“品名”等列名，公式需先转成值。每行一条证据，返回文件、工作表和行号。MLD5 应命中 Gris Fleury20 第 3 行，每箱 33.41 kg。
+
+## 100 题检索对比
+
+语料共 9 节业务手册和 5 行规格。原 24 题加 76 道合成回归题，80 道有唯一目标、20 道应拒答。每题只标注一个目标章节或规格行。Recall@1 与全排名 MRR 均在 80 题上计算，未命中计零。拒答率在 20 道无答案题上计算。所有组共享型号和属性过滤，BM25 使用词项重合门槛。向量阈值在这组题上比较后选择，结果仅供开发回归，不能当作独立测试集或生成答案准确率。
+
+| 检索方式 | Recall@1 | MRR | 正确拒答 | 有答案却拒答 |
+| --- | ---: | ---: | ---: | ---: |
+| BM25 | 59/80 | 0.7438 | 15/20 | 20/80 |
+| BGE，0.50 | 73/80 | 0.9292 | 14/20 | 3/80 |
+| BM25 + BGE + RRF，0.50 | 75/80 | 0.9417 | 14/20 | 3/80 |
+| BGE，0.62 | 36/80 | 0.4500 | 19/20 | 42/80 |
+| BM25 + BGE + RRF，0.62 | 64/80 | 0.8000 | 15/20 | 15/80 |
+
+默认增强阈值 0.50 侧重召回。混合检索比 BM25 多找对 16 题，也多误接了 1 道无答案题。例如“客户退货几天退款到账”仍命中只讲退货手续的章节。提高向量阈值无法拦截所有词法误召回。含时限和费用的回答应核对原文。
+
+复现环境为 Windows、Python 3.13、sentence-transformers 6.3.0、faiss-cpu 1.13.2、openpyxl 3.1.5。
+
 ## 运行
 
 使用 Python 3.10 以上版本，默认模式只依赖标准库。
