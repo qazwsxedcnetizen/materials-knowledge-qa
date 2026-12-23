@@ -6,7 +6,8 @@ import re
 import urllib.request
 from collections import Counter
 from pathlib import Path
-from retrieval import Dense, MODEL, eligible, fuse, spreadsheet
+from evidence import expand, normalize
+from retrieval import SKU, Dense, MODEL, eligible, fuse, spreadsheet
 
 
 def tokens(text):
@@ -51,8 +52,10 @@ class Index:
         return {t:x/norm for t,x in weighted.items()}
 
     def lexical(self, question):
-        q = tokens(question)
-        codes = set(re.findall(r'[a-z]+\d+[a-z0-9]*',question.lower()))
+        normalized = normalize(question)
+        expanded = expand(normalized)
+        q = tokens(expanded)
+        codes = SKU.findall(normalized)
         qvec = self.vector(q)
         scores = []
         for i, f in enumerate(self.freq):
@@ -60,7 +63,8 @@ class Index:
                 continue
             overlap = q.keys() & f.keys()
             title_match = self.docs[i][1].lower() in question.lower()
-            if len(overlap)<2 and not (codes or title_match):
+            concept_match = expanded != normalized and bool(overlap)
+            if len(overlap) < 2 and not (codes or title_match or concept_match):
                 continue
             length_factor = 1.2*(0.25+0.75*f.total()/self.avg)
             bm25 = sum(self.idf[t]*f[t]*2.2/(f[t]+length_factor) for t in overlap)

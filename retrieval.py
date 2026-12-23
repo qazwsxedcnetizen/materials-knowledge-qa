@@ -2,16 +2,17 @@
 from collections import Counter
 import re
 
+from evidence import expand, normalize, product_supports, supports
+
 MODEL = "BAAI/bge-small-zh-v1.5"
-FIELDS = ("运费", "保修", "单价", "价格", "税率", "有效期", "折扣", "交期", "保质期",
-          "重量", "厚度", "吸水率", "防火等级", "起订量", "产地", "付款方式", "发票")
 SKU = re.compile(r"(?<![a-z0-9])[a-z]+\d+[a-z0-9]*(?![a-z0-9])", re.I | re.ASCII)
 
 
 def eligible(question, title, body):
-    codes = set(SKU.findall(question.lower()))
-    return (codes.issubset(SKU.findall((title + " " + body).lower()))
-            and all(field not in question or field in body for field in FIELDS))
+    codes = set(SKU.findall(normalize(question)))
+    return (codes.issubset(SKU.findall(normalize(title + " " + body)))
+            and supports(question, body)
+            and (not codes or product_supports(question, title, body, SKU)))
 
 
 def spreadsheet(path):
@@ -62,7 +63,7 @@ class Dense:
                                    show_progress_bar=False, convert_to_numpy=True).astype("float32")
 
     def rank(self, questions, cutoff):
-        vectors = self.encode(["为这个句子生成表示以用于检索相关文章：" + q for q in questions])
+        vectors = self.encode(["为这个句子生成表示以用于检索相关文章：" + expand(normalize(q)) for q in questions])
         scores, indices = self.index.search(vectors, self.index.ntotal)
         return [[int(i) for i, s in zip(ids, values) if s >= cutoff]
                 for ids, values in zip(indices, scores)]
